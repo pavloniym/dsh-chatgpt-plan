@@ -1,0 +1,380 @@
+window.__ModuleLoader__.load({
+  id: 'dsh-chatgpt-plan',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+    const ID = 'dsh-chatgpt-plan';
+    const PREFIX = '/_dsh/' + ID;
+    const USAGE = 'https://chatgpt.com/settings/usage';
+    const CONNECTIONS = 'https://chatgpt.com/#settings/Connectors';
+    const PREFERENCE = ID + '.sidebar.v1';
+    const STATES = new Set(['signed-out', 'authorizing', 'ready', 'plan-disabled', 'exhausted', 'reauthorize', 'unavailable']);
+
+    const en = {
+      title: 'ChatGPT plan',
+      subtitle: 'Use your ChatGPT plan for supported models in DeepSeek Harness.',
+      account: 'Account',
+      usage: 'Usage',
+      settings: 'Appearance',
+      'signed-out': 'Signed out',
+      authorizing: 'Waiting for sign-in',
+      ready: 'Connected',
+      'plan-disabled': 'Plan usage not authorized',
+      exhausted: 'Usage limit reached',
+      reauthorize: 'Sign in again',
+      unavailable: 'Unavailable',
+      loading: 'Checking…',
+      refreshing: 'Refreshing…',
+      signin: 'Sign in with ChatGPT',
+      signout: 'Sign out',
+      confirmSignout: 'Disconnect this account from the plugin?',
+      cancel: 'Cancel',
+      refresh: 'Refresh status',
+      retry: 'Resume after checking usage',
+      officialUsage: 'Open ChatGPT usage',
+      officialConnections: 'Open ChatGPT connections',
+      models: 'Available models',
+      chooser: 'For a new chat, choose a model under ChatGPT Plan in the model picker.',
+      sidebar: 'Show ChatGPT status in the sidebar',
+      sidebarDetails: 'Show a status card below the balance bar. No account email or token is displayed.',
+      quota: 'OpenAI doesn’t provide remaining weekly or five-hour percentages through this integration. For exact usage, open ChatGPT.',
+      plus: 'On Plus, the five-hour allowance is shared across apps using your ChatGPT plan.',
+      pro: 'The shared five-hour limit for this integration does not apply to Pro.',
+      failed: 'Couldn’t complete the action. Try again.',
+      popup: 'The sign-in window did not open. Use the link below.',
+      authorize: 'Continue on OpenAI',
+      disconnected: 'Signed out on this device.',
+      revoke: 'Signed out on this device. Remote revocation could not be confirmed; disconnect the app in ChatGPT.',
+      stale: 'Couldn’t refresh. The last known status is shown.',
+      updated: 'Last checked',
+      usageReached: 'Check the applicable limit in ChatGPT before resuming requests.',
+      external: 'opens in a new tab',
+    };
+    const ru = {
+      title: 'Подписка ChatGPT',
+      subtitle: 'Используй подписку ChatGPT для поддерживаемых моделей в DeepSeek Harness.',
+      account: 'Аккаунт',
+      usage: 'Лимиты',
+      settings: 'Внешний вид',
+      'signed-out': 'Вход не выполнен',
+      authorizing: 'Ожидание входа',
+      ready: 'Подключено',
+      'plan-disabled': 'Нет разрешения на использование подписки',
+      exhausted: 'Достигнут лимит',
+      reauthorize: 'Нужно войти снова',
+      unavailable: 'Недоступно',
+      loading: 'Проверяем…',
+      refreshing: 'Обновляем…',
+      signin: 'Войти через ChatGPT',
+      signout: 'Выйти',
+      confirmSignout: 'Отключить этот аккаунт от плагина?',
+      cancel: 'Отмена',
+      refresh: 'Обновить статус',
+      retry: 'Возобновить после проверки лимита',
+      officialUsage: 'Открыть лимиты в ChatGPT',
+      officialConnections: 'Открыть подключения в ChatGPT',
+      models: 'Доступные модели',
+      chooser: 'Для нового чата выбери модель провайдера ChatGPT Plan в списке моделей.',
+      sidebar: 'Показывать статус ChatGPT в боковой панели',
+      sidebarDetails: 'Карточка появится под полоской баланса. Почта и токены не отображаются.',
+      quota: 'OpenAI не отдаёт этой интеграции проценты остатка за неделю и за пять часов. Точные данные доступны в ChatGPT.',
+      plus: 'На Plus пятичасовой лимит общий для приложений, которые используют твою подписку ChatGPT.',
+      pro: 'Общий пятичасовой лимит этой интеграции не применяется на Pro.',
+      failed: 'Не удалось выполнить действие. Попробуй ещё раз.',
+      popup: 'Окно входа не открылось. Воспользуйся ссылкой ниже.',
+      authorize: 'Продолжить на сайте OpenAI',
+      disconnected: 'На этом устройстве ты вышел из аккаунта.',
+      revoke: 'На этом устройстве ты вышел из аккаунта. Отзыв доступа на сервере не подтверждён: отключи приложение в ChatGPT.',
+      stale: 'Не удалось обновить. Показан последний известный статус.',
+      updated: 'Последняя проверка',
+      usageReached: 'Проверь действующий лимит в ChatGPT, прежде чем возобновлять запросы.',
+      external: 'откроется в новой вкладке',
+    };
+
+    const css = `
+      .dshcp { color: var(--dsw-alias-label-primary, inherit); }
+      .dshcp-panel { min-width: 0; max-width: 680px; font-size: 14px; line-height: 1.5; }
+      .dshcp-panel h2 { margin: 0; font-size: 16px; }
+      .dshcp-panel h3 { margin: 20px 0 6px; font-size: 13px; font-weight: 650; }
+      .dshcp-panel p { margin: 5px 0; overflow-wrap: anywhere; }
+      .dshcp .dshcp-muted { color: var(--dsw-alias-label-secondary, inherit); }
+      .dshcp-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      .dshcp-panel .dshcp-row { margin-top: 9px; }
+      .dshcp-button { color: inherit; background: transparent; border: 1px solid var(--dsw-alias-border-l2, #8888); border-radius: var(--dsw-radius-md, 8px); padding: 6px 10px; font: inherit; line-height: 1.4; cursor: pointer; text-align: start; text-decoration: none; }
+      .dshcp-button:hover:not(:disabled), .dshcp-footer:hover { background-color: var(--dsw-alias-interactive-bg-hover, #8881); }
+      .dshcp-button:disabled { opacity: .58; cursor: default; }
+      .dshcp-button:focus-visible, .dshcp-footer:focus-visible, .dshcp input:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe); outline-offset: 2px; }
+      .dshcp-preference { display: flex; gap: 8px; align-items: baseline; }
+      .dshcp-preference input { margin-inline: 0; }
+      .dshcp-footer { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; min-height: 32px; border-radius: var(--dsw-radius-md, 8px); color: inherit; font-size: 12px; line-height: 1.35; text-decoration: none; -webkit-app-region: no-drag; }
+      .dshcp-footer .dshcp-muted { margin-inline-start: auto; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .dshcp-indicator { border-radius: 50%; width: 7px; height: 7px; flex: 0 0 7px; background: var(--dsw-alias-label-tertiary, #888); }
+      .dshcp-indicator[data-state=ready] { background: var(--dsw-alias-state-success-primary, #32a571); }
+      .dshcp-indicator[data-state=exhausted] { background: var(--dsw-alias-state-warning-primary, #ca7b19); }
+      .dshcp-indicator[data-state=reauthorize] { background: var(--dsw-alias-state-error-primary, #c94f4f); }
+    `;
+
+    function validAuthorization(url) {
+      try {
+        const parsed = new URL(url);
+        return parsed.origin === 'https://auth.openai.com' &&
+          parsed.pathname === '/api/accounts/authorize' &&
+          !parsed.username && !parsed.password && !parsed.hash
+          ? parsed.href : null;
+      } catch { return null; }
+    }
+
+    function parseStatus(body) {
+      if (!body || !STATES.has(body.state)) throw new Error('Invalid status response');
+      return {
+        state: body.state,
+        plan: typeof body.plan === 'string' ? body.plan.toLowerCase() : null,
+        models: Number.isSafeInteger(body.models) && body.models >= 0 ? body.models : 0,
+        updatedAt: Number.isFinite(body.updatedAt) && body.updatedAt > 0 && body.updatedAt <= 8640000000000000
+          ? body.updatedAt : null,
+      };
+    }
+
+    function readPreference() {
+      try { return window.localStorage.getItem(PREFERENCE) !== 'hide'; } catch { return true; }
+    }
+
+    function createRuntime() {
+      const listeners = new Set();
+      const requests = new Set();
+      let view = { status: null, stale: false, sidebar: readPreference(), refreshing: false, action: null, note: null, authorizeUrl: null };
+      let active = true;
+      let poll = null;
+      let inFlight = null;
+      let awaitingSignInUntil = 0;
+      let revision = 0;
+      function update(patch) {
+        if (!active) return;
+        view = { ...view, ...patch };
+        for (const listener of listeners) listener();
+      }
+      async function request(method, action) {
+        const controller = new AbortController();
+        requests.add(controller);
+        const timeout = setTimeout(() => controller.abort(), 15000);
+        const transport = globalThis.__DSH_TRANSPORT__;
+        const options = {
+          method, signal: controller.signal, credentials: 'same-origin',
+          headers: method === 'POST' ? { 'content-type': 'application/json' } : {},
+          body: method === 'POST' ? '{}' : undefined,
+        };
+        try {
+          const response = await (typeof transport?.fetch === 'function'
+            ? transport.fetch(PREFIX + '/' + action, options)
+            : fetch(PREFIX + '/' + action, options));
+          if (!response.ok) throw new Error('ChatGPT plan request failed');
+          return await response.json();
+        } finally {
+          clearTimeout(timeout);
+          requests.delete(controller);
+        }
+      }
+      function refresh() {
+        if (!active) return Promise.resolve();
+        if (inFlight) return inFlight;
+        const requestRevision = revision;
+        update({ refreshing: true });
+        inFlight = request('GET', 'status').then((body) => {
+          if (requestRevision !== revision) return;
+          const status = parseStatus(body);
+          if (status.state !== 'authorizing') awaitingSignInUntil = 0;
+          update({ status, stale: false, ...(status.state!=='authorizing' && view.authorizeUrl ? {authorizeUrl:null,note:null} : {}) });
+        }).catch(() => {
+          if (requestRevision === revision) update({ stale: true });
+        }).finally(() => {
+          inFlight = null;
+          update({ refreshing: false });
+        });
+        return inFlight;
+      }
+      function schedule() {
+        if (!active) return;
+        clearTimeout(poll);
+        poll = setTimeout(() => {
+          if (!document.hidden || Date.now() < awaitingSignInUntil) void refresh().finally(schedule);
+          else schedule();
+        }, Date.now() < awaitingSignInUntil ? 2000 : 30000);
+      }
+      async function act(action) {
+        if (!active || view.action) return;
+        let popup = null;
+        if (action === 'sign-in') {
+          // Reserve the popup synchronously so browser popup blockers accept the click.
+          try {
+            popup = window.open('about:blank', '_blank');
+            if (popup) popup.opener = null;
+          } catch { if (popup) popup.close(); popup = null; }
+        }
+        update({ action, note: null, authorizeUrl: null });
+        try {
+          const result = await request('POST', action);
+          if (result?.ok !== true) throw new Error('ChatGPT plan action failed');
+          revision++;
+          if (action === 'sign-in') {
+            const url = validAuthorization(result.url);
+            if (!url) throw new Error('Unexpected authorization URL');
+            let opened = false;
+            if (popup && !popup.closed) {
+              try { popup.location.replace(url); opened = true; } catch { popup.close(); }
+            }
+            // Keep the fallback URL only in memory until the OAuth attempt ends.
+            if (!opened) update({ note: 'popup', authorizeUrl: url });
+            awaitingSignInUntil = Date.now() + 5 * 60 * 1000;
+            update({ status: { state: 'authorizing', plan: null, models: 0, updatedAt: null }, stale: false });
+          } else if (action === 'sign-out') {
+            awaitingSignInUntil = 0;
+            update({ status: { state: 'signed-out', plan: null, models: 0, updatedAt: null }, stale: false, note: result.revoked === true ? 'disconnected' : 'revoke' });
+          }
+        } catch {
+          if (popup && !popup.closed) popup.close();
+          update({ note: 'failed' });
+        } finally {
+          if (inFlight) await inFlight;
+          await refresh();
+          schedule();
+          update({ action: null });
+        }
+      }
+      const onFocus = () => { void refresh().finally(schedule); };
+      const onVisible = () => { if (!document.hidden) onFocus(); };
+      const onStorage = (event) => {
+        if (event.key === PREFERENCE || event.key === null) update({ sidebar: readPreference() });
+      };
+      return {
+        subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+        snapshot: () => view,
+        refresh,
+        act,
+        setSidebar(enabled) {
+          try { window.localStorage.setItem(PREFERENCE, enabled ? 'show' : 'hide'); } catch { /* preference is still applied for this session */ }
+          update({ sidebar: enabled });
+        },
+        start() {
+          active = true;
+          window.addEventListener('focus', onFocus);
+          window.addEventListener('storage', onStorage);
+          document.addEventListener('visibilitychange', onVisible);
+          onFocus();
+          return () => {
+            active = false;
+            clearTimeout(poll);
+            window.removeEventListener('focus', onFocus);
+            window.removeEventListener('storage', onStorage);
+            document.removeEventListener('visibilitychange', onVisible);
+            for (const controller of requests) controller.abort();
+          };
+        },
+      };
+    }
+
+    function useView(runtime, locale) {
+      const source = React.useMemo(() => ({
+        subscribe: (listener) => locale.subscribe(listener),
+        snapshot: () => locale.getSnapshot(),
+      }), [locale]);
+      React.useSyncExternalStore(source.subscribe, source.snapshot);
+      return React.useSyncExternalStore(runtime.subscribe, runtime.snapshot);
+    }
+
+    function planName(plan) {
+      if (plan === 'plus') return 'Plus';
+      if (plan === 'pro' || plan?.startsWith('pro_') || plan?.startsWith('pro-')) return 'Pro';
+      return '';
+    }
+
+    function Outbound({ to, t, children }) {
+      return h('a', { className: 'dshcp-button', href: to, target: '_blank', rel: 'noopener noreferrer',
+        'aria-label': children + ' (' + t('external') + ')' }, children, ' ↗');
+    }
+
+    function Settings({ runtime, locale, t }) {
+      const view = useView(runtime, locale);
+      const [confirm, setConfirm] = React.useState(false);
+      const enabled = view.action === null;
+      const state = view.status?.state ?? (view.stale ? 'unavailable' : 'loading');
+      const plan = planName(view.status?.plan);
+      const canConnect = state === 'unavailable' || state === 'signed-out' || state === 'reauthorize' || state === 'plan-disabled';
+      const canDisconnect = ['ready', 'plan-disabled', 'exhausted', 'reauthorize', 'unavailable'].includes(state);
+      const timestamp = view.status?.updatedAt;
+      const time = timestamp ? new Date(timestamp).toLocaleTimeString(locale.getSnapshot().active?.startsWith('ru') ? 'ru' : 'en', { hour: '2-digit', minute: '2-digit' }) : null;
+      const button = (label, fn, disabled = false) => h('button', { type: 'button', className: 'dshcp-button', disabled, onClick: fn }, t(label));
+      return h('section', { className: 'dshcp dshcp-panel', 'aria-label': t('title') },
+        h('h2', null, t('title')),
+        h('p', { className: 'dshcp-muted' }, t('subtitle')),
+        h('h3', null, t('account')),
+        h('p', { role: 'status' }, t(state), plan ? ' · ' + plan : ''),
+        state === 'ready' && h('p', { className: 'dshcp-muted' }, t('models'), ': ', view.status.models, '. ', t('chooser')),
+        time && h('p', { className: 'dshcp-muted' }, t('updated'), ': ', h('time', { dateTime: new Date(timestamp).toISOString() }, time)),
+        view.stale && view.status && h('p', { className: 'dshcp-muted', role: 'status' }, t('stale')),
+        view.note && h('p', { role: ['failed', 'popup', 'revoke'].includes(view.note) ? 'alert' : 'status' },
+          t(view.note), view.authorizeUrl && h(React.Fragment, null, ' ', h(Outbound, { to: view.authorizeUrl, t }, t('authorize'))), view.note === 'revoke' && h(React.Fragment, null, ' ', h(Outbound, { to: CONNECTIONS, t }, t('officialConnections')))),
+        h('div', { className: 'dshcp-row' },
+          canConnect && button('signin', () => runtime.act('sign-in'), !enabled),
+          canDisconnect && !confirm && button('signout', () => setConfirm(true), !enabled),
+          button(view.refreshing ? 'refreshing' : 'refresh', () => runtime.refresh(), view.refreshing || !enabled),
+        ),
+        confirm && canDisconnect && h('div', { className: 'dshcp-row' },
+          h('span', null, t('confirmSignout')),
+          button('signout', () => { setConfirm(false); void runtime.act('sign-out'); }, !enabled),
+          button('cancel', () => setConfirm(false)),
+        ),
+        h('h3', null, t('usage')),
+        h('p', { className: 'dshcp-muted' }, t('quota')),
+        plan && h('p', { className: 'dshcp-muted' }, t(plan.toLowerCase())),
+        state === 'exhausted' && h('p', null, t('usageReached')),
+        h('div', { className: 'dshcp-row' },
+          h(Outbound, { to: USAGE, t }, t('officialUsage')),
+          state === 'exhausted' && button('retry', () => runtime.act('retry'), !enabled),
+        ),
+        h('h3', null, t('settings')),
+        h('label', { className: 'dshcp-preference' },
+          h('input', { type: 'checkbox', checked: view.sidebar, onChange: (event) => runtime.setSidebar(event.currentTarget.checked) }),
+          t('sidebar'),
+        ),
+        h('p', { className: 'dshcp-muted' }, t('sidebarDetails')),
+      );
+    }
+
+    function Footer({ runtime, locale, t }) {
+      const view = useView(runtime, locale);
+      if (!view.sidebar) return null;
+      const state = view.status?.state ?? (view.stale ? 'unavailable' : 'loading');
+      const plan = planName(view.status?.plan);
+      return h('a', { className: 'dshcp dshcp-footer', href: USAGE, target: '_blank', rel: 'noopener noreferrer',
+        title: (view.stale && view.status ? t('stale') + ' ' : '') + t(state) + ' · ' + t('officialUsage'), 'aria-label': t('title') + ': ' + t(state) + '. ' + t('officialUsage') + ' (' + t('external') + ')' },
+        h('span', { className: 'dshcp-indicator', 'data-state': state, 'aria-hidden': true }),
+        h('strong', null, plan ? 'ChatGPT ' + plan : 'ChatGPT'),
+        h('span', { className: 'dshcp-muted' }, t(state)),
+      );
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        const runtime = createRuntime();
+        ctx.effect(() => ctx.locale.register(ID, { ru, en }), ID + ': translations');
+        const t = ctx.locale.bind(ID);
+        const inject = () => ({ runtime, locale: ctx.locale, t });
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section', id: ID, order: 41, label: () => t('title'), inject,
+        }, Settings));
+        ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+          name: 'sidebar.footer.action', id: ID, order: 11, inject,
+        }, Footer));
+        ctx.effect(() => {
+          const style = document.createElement('style');
+          style.dataset.pluginCss = ID;
+          style.textContent = css;
+          document.head.append(style);
+          return () => style.remove();
+        }, ID + ': styles');
+        ctx.effect(() => runtime.start(), ID + ': live status');
+      },
+    };
+  },
+});

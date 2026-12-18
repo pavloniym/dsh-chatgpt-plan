@@ -1,0 +1,4 @@
+# Verification
+- Run `node --test` for the offline suite: native client slots (RU and EN), popup safety and fallback, signed synthetic OAuth, model catalog, streaming, token refresh, quota failures, relay credential separation, revocation and host admission.
+- Local Web runtime: DeepSeek Harness 0.3.0-rc.4 loaded the plugin alongside Balance Bar. Anonymous settings requests got HTTP 401; authenticated requests succeeded. The UI was exercised in Chromium. A local fixture stood in for OpenAI, with real signature verification against a fixture JWKS. The native settings section displayed the connection; the toggle hid and restored the footer; the DSH Models page listed the custom ChatGPT Plan provider. The README image is from this fixture.
+- No live OpenAI subscription, real prompts, quota charges, or native Electron build were tested. The browser profile and credentials used for checking were disposable.
