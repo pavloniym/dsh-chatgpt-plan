@@ -13,6 +13,14 @@ const registered=session=>({version:1,hostId:session.hostId,clientId:session.cli
 const payload=record=>record?.kind==='grant' && record.payload?.version===1 ? record.payload : null
 const record=payload=>({kind:'grant',payload})
 const modelKey=Object.freeze(['providers',PROVIDER])
+const HOST_RECORD='pavloniym-chatgpt-plan/installation'
+
+function normalizedHostId(id) {
+  if (typeof id!=='string') return null
+  const bare=id.toLowerCase().replace(/^urn:uuid:/,'')
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(bare)) return null
+  return 'urn:uuid:'+bare
+}
 
 function readyCredentials(credentials) {
   return ['readRecord','modifyRecord','set','unset'].every(key=>typeof credentials?.[key]==='function')
@@ -124,12 +132,25 @@ export function createController({credentials,settings,fetch=globalThis.fetch}) 
   }
   const resync=async()=>{try {await sync()} catch {phase='unavailable'}}
 
+  async function installationHostId(previous) {
+    // OpenAI expects a stable UUID URN, not a bare UUID. Commit it before
+    // opening the browser, even for attempts that are canceled or rejected.
+    const committed=await credentials.modifyRecord(HOST_RECORD,async current=>{
+      const stored=payload(current)
+      const id=normalizedHostId(stored?.hostId)??normalizedHostId(previous?.hostId)??'urn:uuid:'+randomUUID()
+      return stored?.hostId===id ? undefined : record({version:1,hostId:id})
+    })
+    const id=normalizedHostId(payload(committed)?.hostId)
+    if (!id) throw new Error('Installation identifier was not saved')
+    return id
+  }
+
   async function signIn() {
     if (pending) return {ok:false,error:'authorization-in-progress'}
     if (!readyCredentials(credentials)) return {ok:false,error:'credential-store-required'}
     if (currentRoute(settings) && currentRoute(settings).apiKeyEnv!==RELAY_REF) return {ok:false,error:'provider-collision'}
     const previous=await readSession(false)
-    const hostId=previous?.hostId ?? randomUUID()
+    const hostId=await installationHostId(previous)
     const clientId=issued(previous?.clientId) ? previous.clientId : DYNAMIC_CLIENT_ID
     const state=newState(randomBytes), nonce=newState(randomBytes)
     const pkce=createPkcePair(randomBytes,createHash)

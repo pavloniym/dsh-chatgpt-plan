@@ -1,6 +1,6 @@
 {
   "name": "dsh-chatgpt-plan",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Local Sign in with ChatGPT provider and usage status for DeepSeek Harness, in Russian and English.",
   "license": "MIT",

@@ -106,8 +106,12 @@ window.__ModuleLoader__.load({
       .dshcp-button:focus-visible, .dshcp-footer:focus-visible, .dshcp input:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary, #4d6bfe); outline-offset: 2px; }
       .dshcp-preference { display: flex; gap: 8px; align-items: baseline; }
       .dshcp-preference input { margin-inline: 0; }
-      .dshcp-footer { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; min-height: 32px; border-radius: var(--dsw-radius-md, 8px); color: inherit; font-size: 12px; line-height: 1.35; text-decoration: none; -webkit-app-region: no-drag; }
-      .dshcp-footer .dshcp-muted { margin-inline-start: auto; text-align: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* The DSH slot and item wrappers are display:contents. Wrap their
+         flex parent only while our full-width card is actually present. */
+      :has(> [data-slot="sidebar.footer.action"] .dshcp-footer) { flex-wrap: wrap; }
+      .dshcp-footer { flex: 0 0 100%; min-width: 0; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; min-height: 28px; border-radius: var(--dsw-radius-md, 8px); color: inherit; font-size: 12px; line-height: 1.35; text-decoration: none; -webkit-app-region: no-drag; }
+      .dshcp-footer strong { flex: none; white-space: nowrap; }
+      .dshcp-footer .dshcp-muted { min-width: 0; margin-inline-start: auto; text-align: end; overflow-wrap: anywhere; }
       .dshcp-indicator { border-radius: 50%; width: 7px; height: 7px; flex: 0 0 7px; background: var(--dsw-alias-label-tertiary, #888); }
       .dshcp-indicator[data-state=ready] { background: var(--dsw-alias-state-success-primary, #32a571); }
       .dshcp-indicator[data-state=exhausted] { background: var(--dsw-alias-state-warning-primary, #ca7b19); }
@@ -340,9 +344,9 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function Footer({ runtime, locale, t }) {
+    function Footer({ runtime, locale, t, wide }) {
       const view = useView(runtime, locale);
-      if (!view.sidebar) return null;
+      if (!view.sidebar || wide === false) return null;
       const state = view.status?.state ?? (view.stale ? 'unavailable' : 'loading');
       const plan = planName(view.status?.plan);
       return h('a', { className: 'dshcp dshcp-footer', href: USAGE, target: '_blank', rel: 'noopener noreferrer',
