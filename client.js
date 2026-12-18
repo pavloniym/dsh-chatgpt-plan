@@ -32,6 +32,7 @@ window.__ModuleLoader__.load({
       refresh: 'Refresh status',
       retry: 'Resume after checking usage',
       officialUsage: 'Open ChatGPT usage',
+      quotaUnavailable: 'Remaining quota unavailable',
       officialConnections: 'Open ChatGPT connections',
       models: 'Available models',
       chooser: 'For a new chat, choose a model under ChatGPT Plan in the model picker.',
@@ -72,6 +73,7 @@ window.__ModuleLoader__.load({
       refresh: 'Обновить статус',
       retry: 'Возобновить после проверки лимита',
       officialUsage: 'Открыть лимиты в ChatGPT',
+      quotaUnavailable: 'Остаток квоты недоступен',
       officialConnections: 'Открыть подключения в ChatGPT',
       models: 'Доступные модели',
       chooser: 'Для нового чата выбери модель провайдера ChatGPT Plan в списке моделей.',
@@ -109,9 +111,12 @@ window.__ModuleLoader__.load({
       /* The DSH slot and item wrappers are display:contents. Wrap their
          flex parent only while our full-width card is actually present. */
       :has(> [data-slot="sidebar.footer.action"] .dshcp-footer) { flex-wrap: wrap; }
-      .dshcp-footer { flex: 0 0 100%; min-width: 0; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; min-height: 28px; border-radius: var(--dsw-radius-md, 8px); color: inherit; font-size: 12px; line-height: 1.35; text-decoration: none; -webkit-app-region: no-drag; }
+      .dshcp-footer { flex: 0 0 100%; min-width: 0; box-sizing: border-box; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 3px 6px; width: 100%; padding: 5px 8px; min-height: 36px; border-radius: var(--dsw-radius-md, 8px); color: inherit; font-size: 12px; line-height: 1.35; text-decoration: none; -webkit-app-region: no-drag; }
       .dshcp-footer strong { flex: none; white-space: nowrap; }
       .dshcp-footer .dshcp-muted { min-width: 0; margin-inline-start: auto; text-align: end; overflow-wrap: anywhere; }
+      .dshcp-quota { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+      .dshcp-quota-track { flex: 1; min-width: 0; height: 4px; border-radius: 999px; background: var(--dsw-alias-bg-skeleton, rgba(127, 127, 127, .2)); }
+      .dshcp-quota-empty { color: var(--dsw-alias-label-secondary, inherit); font-size: 11px; line-height: 1; }
       .dshcp-indicator { border-radius: 50%; width: 7px; height: 7px; flex: 0 0 7px; background: var(--dsw-alias-label-tertiary, #888); }
       .dshcp-indicator[data-state=ready] { background: var(--dsw-alias-state-success-primary, #32a571); }
       .dshcp-indicator[data-state=exhausted] { background: var(--dsw-alias-state-warning-primary, #ca7b19); }
@@ -349,11 +354,16 @@ window.__ModuleLoader__.load({
       if (!view.sidebar || wide === false) return null;
       const state = view.status?.state ?? (view.stale ? 'unavailable' : 'loading');
       const plan = planName(view.status?.plan);
+      const description = t(state) + ' · ' + t('quotaUnavailable') + ' · ' + t('officialUsage');
       return h('a', { className: 'dshcp dshcp-footer', href: USAGE, target: '_blank', rel: 'noopener noreferrer',
-        title: (view.stale && view.status ? t('stale') + ' ' : '') + t(state) + ' · ' + t('officialUsage'), 'aria-label': t('title') + ': ' + t(state) + '. ' + t('officialUsage') + ' (' + t('external') + ')' },
+        title: (view.stale && view.status ? t('stale') + ' ' : '') + description, 'aria-label': t('title') + ': ' + description + ' (' + t('external') + ')' },
         h('span', { className: 'dshcp-indicator', 'data-state': state, 'aria-hidden': true }),
         h('strong', null, plan ? 'ChatGPT ' + plan : 'ChatGPT'),
         h('span', { className: 'dshcp-muted' }, t(state)),
+        h('span', { className: 'dshcp-quota', 'aria-hidden': 'true' },
+          h('span', { className: 'dshcp-quota-track' }),
+          h('span', { className: 'dshcp-quota-empty' }, '—'),
+        ),
       );
     }
 

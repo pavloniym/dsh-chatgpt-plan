@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Add a compact usage track under the ChatGPT status. When OpenAI does not provide the remaining quota, show an unfilled track and a dash, never 0%.
+
 ## 0.1.1
 
 - Place the ChatGPT status in a compact, full-width row below Balance Bar instead of sharing its horizontal space.

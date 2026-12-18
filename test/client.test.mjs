@@ -167,3 +167,21 @@ test('blocked pop-up keeps a transient validated authorization link in settings'
   await f.runtime.refresh();
   assert.equal(f.runtime.snapshot().authorizeUrl,null);
 });
+
+test('footer shows an empty quota track, not a 0% reading, when OpenAI provides no percentage', async (t) => {
+  for (const language of ['ru', 'en']) {
+    const f = fixture(language);
+    t.after(f.stop);
+    await f.runtime.refresh();
+    const card = f.slot('sidebar.footer.action').tree();
+    const meter = card.children.find((child) => child?.props?.className === 'dshcp-quota');
+    assert.ok(meter);
+    const track = meter.children.find((child) => child?.props?.className === 'dshcp-quota-track');
+    assert.ok(track);
+    assert.equal(track.children.length, 0);
+    assert.equal(track.props['aria-valuenow'], undefined);
+    assert.match(treeText(meter), /—/);
+    assert.doesNotMatch(treeText(meter), /%/);
+    assert.match(card.props['aria-label'], language === 'ru' ? /Остаток квоты недоступен/ : /Remaining quota unavailable/);
+  }
+});
