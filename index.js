@@ -1,9 +1,10 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {isDeepStrictEqual} from 'node:util'
 import {accountFromIdToken,API_ORIGIN,AUTH_ORIGIN,buildAuthorizeUrl,CALLBACK_PATH,createPkcePair,DYNAMIC_CLIENT_ID,exchangeAuthorizationCode,hasPlanUsage,newState,parseModelList,refreshTokens,revokeRefreshToken,verifyIdToken} from './lib/siwc.js'
-import {classifyResponse,isLocalRequest,PREFIX,PROVIDER,RECORD,RELAY_REF,routeValue,terminalRefresh,toStatus} from './lib/policy.js'
+import {classifyResponse,isLocalRequest,MAX_CONTEXT_BUDGET,MIN_CONTEXT_BUDGET,PREFIX,PROVIDER,RECORD,RELAY_REF,routeValue,terminalRefresh,toStatus,validContextBudget} from './lib/policy.js'
 import {listen,send,callbackPage} from './lib/listener.js'
 import {startRelay} from './lib/relay.js'
+import {readRequestBody} from './lib/http-body.js'
 
 const period=10*60*1000
 const networkTimeout=20000
@@ -14,6 +15,8 @@ const payload=record=>record?.kind==='grant' && record.payload?.version===1 ? re
 const record=payload=>({kind:'grant',payload})
 const modelKey=Object.freeze(['providers',PROVIDER])
 const HOST_RECORD='pavloniym-chatgpt-plan/installation'
+const PREFS_RECORD='pavloniym-chatgpt-plan/preferences'
+const contextStatus=contextBudget=>({contextBudget,minContextBudget:MIN_CONTEXT_BUDGET,maxContextBudget:MAX_CONTEXT_BUDGET})
 
 function normalizedHostId(id) {
   if (typeof id!=='string') return null
@@ -31,8 +34,14 @@ function currentRoute(settings) {
   return section?.providers?.[PROVIDER]
 }
 
-export function createController({credentials,settings,fetch=globalThis.fetch}) {
+function isLegacyRoute(value) {
+  return value?.apiKeyEnv===RELAY_REF && value.api==='openai-responses' &&
+    /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/v1$/.test(value.baseURL)
+}
+
+export function createController({credentials,settings,registerRoute,fetch=globalThis.fetch}) {
   let phase='signed-out', updatedAt=null, models=[], session=null, relay=null, pending=null
+  let registration=null, profile=null, publishedKey=null, contextBudget=null
   let closed=false, tail=Promise.resolve()
   const abortOnClose=new AbortController()
   const network=(url,options={})=>{
@@ -53,30 +62,56 @@ export function createController({credentials,settings,fetch=globalThis.fetch}) 
     target.listener.close()
   }
 
+  async function removeLegacyRoute() {
+    // v0.1.2 persisted a random port. Withdraw only that old plugin-owned
+    // entry, even if OAuth or the model catalogue is currently unavailable.
+    if (isLegacyRoute(currentRoute(settings))) {
+      await settings.mutate('llm-pi-ai',[{op:'unset',path:[...modelKey]}])
+    }
+  }
+
+  function closeRoute() {
+    registration?.()
+    registration=null
+    profile=null
+    publishedKey=null
+    relay?.close()
+    relay=null
+  }
+
   async function updateProvider(active) {
-    const existing=currentRoute(settings)
-    if (existing && existing.apiKeyEnv!==RELAY_REF) throw new Error('provider_collision')
-    if (!relay) relay=await startRelay({
-      readGrant:refresh=>queue(()=>readSession(refresh)),
-      getBlock:()=>session?.blocked ?? null,
-      onResponse:(status,body,grant)=>queue(async ()=>{
-        if (closed || session?.clientId!==grant.clientId || session?.relayKey!==grant.relayKey) return
-        const block=classifyResponse(status,body)
-        if (!block) return
-        await credentials.modifyRecord(RECORD,async current=>{
-          const active=payload(current)
-          if (active?.relayKey!==grant.relayKey || !active.accessToken) return undefined
-          return record({...active,blocked:block})
-        })
-        await readSession(false)
-        phase=block
-        updatedAt=Date.now()
-      }),
-      fetch:network,
-    })
-    await credentials.set(RELAY_REF,active.relayKey)
-    const value=routeValue(relay.baseURL,models)
-    if (!isDeepStrictEqual(existing,value)) await settings.mutate('llm-pi-ai',[{op:'set',path:[...modelKey],value}])
+    if (currentRoute(settings)) throw new Error('provider_collision')
+    if (!relay) {
+      const listener=await startRelay({
+        readGrant:refresh=>queue(()=>readSession(refresh)),
+        getBlock:()=>session?.blocked ?? null,
+        onResponse:(status,body,grant)=>queue(async ()=>{
+          if (closed || session?.clientId!==grant.clientId || session?.relayKey!==grant.relayKey) return
+          const block=classifyResponse(status,body)
+          if (!block) return
+          await credentials.modifyRecord(RECORD,async current=>{
+            const active=payload(current)
+            if (active?.relayKey!==grant.relayKey || !active.accessToken) return undefined
+            return record({...active,blocked:block})
+          })
+          await readSession(false)
+          phase=block
+          updatedAt=Date.now()
+        }),
+        fetch:network,
+      })
+      if (closed) {listener.close();return}
+      relay=listener
+    }
+    if (publishedKey!==active.relayKey) {
+      await credentials.set(RELAY_REF,active.relayKey)
+      if (closed) return
+      publishedKey=active.relayKey
+    }
+    const value=routeValue(relay.baseURL,models,contextBudget)
+    if (!registration) registration=registerRoute(value)
+    else if (!isDeepStrictEqual(profile,value)) registration.replace(value)
+    profile=value
   }
 
   async function readSession(renew) {
@@ -106,9 +141,14 @@ export function createController({credentials,settings,fetch=globalThis.fetch}) 
   async function sync() {
     if (pending) return
     updatedAt=Date.now()
+    await removeLegacyRoute()
+    await readContextBudget()
+    if (closed) return
     const active=await readSession(true)
+    if (closed) return
     if (!active?.accessToken || active.blocked || active.expiresAt<=Date.now()) {
       phase=active?.blocked ?? (active?.accessToken?'unavailable':'signed-out')
+      if (!active?.accessToken) closeRoute()
       return
     }
     const response=await network(API_ORIGIN+'/models',{
@@ -127,8 +167,9 @@ export function createController({credentials,settings,fetch=globalThis.fetch}) 
     const unique=new Map(parseModelList(data).map(model=>[model.id,model]))
     models=[...unique.values()]
     if (!models.length) { phase='unavailable'; return }
+    if (closed) return
     await updateProvider(active)
-    phase='ready'
+    if (!closed) phase='ready'
   }
   const resync=async()=>{try {await sync()} catch {phase='unavailable'}}
 
@@ -148,7 +189,7 @@ export function createController({credentials,settings,fetch=globalThis.fetch}) 
   async function signIn() {
     if (pending) return {ok:false,error:'authorization-in-progress'}
     if (!readyCredentials(credentials)) return {ok:false,error:'credential-store-required'}
-    if (currentRoute(settings) && currentRoute(settings).apiKeyEnv!==RELAY_REF) return {ok:false,error:'provider-collision'}
+    if (currentRoute(settings) && !isLegacyRoute(currentRoute(settings))) return {ok:false,error:'provider-collision'}
     const previous=await readSession(false)
     const hostId=await installationHostId(previous)
     const clientId=issued(previous?.clientId) ? previous.clientId : DYNAMIC_CLIENT_ID
@@ -218,6 +259,7 @@ export function createController({credentials,settings,fetch=globalThis.fetch}) 
 
   async function signOut() {
     cancelPending()
+    closeRoute()
     let revoked=false
     await credentials.modifyRecord(RECORD,async current=>{
       const active=payload(current)
@@ -229,10 +271,23 @@ export function createController({credentials,settings,fetch=globalThis.fetch}) 
       return record(registered(active))
     })
     session=null;models=[];phase='signed-out';updatedAt=Date.now()
-    if (relay) {relay.close();relay=null}
     await credentials.unset(RELAY_REF)
-    if (currentRoute(settings)?.apiKeyEnv===RELAY_REF) await settings.mutate('llm-pi-ai',[{op:'unset',path:[...modelKey]}])
+    await removeLegacyRoute()
     return {ok:true,revoked}
+  }
+
+  async function readContextBudget() {
+    const saved=payload(await credentials.readRecord(PREFS_RECORD))?.tokens
+    contextBudget=validContextBudget(saved)?saved:null
+  }
+
+  async function setContextBudget(tokens) {
+    if (!validContextBudget(tokens)) return {ok:false,error:'invalid-context-budget'}
+    await credentials.modifyRecord(PREFS_RECORD,async ()=>record({version:1,tokens}))
+    if (closed) return
+    contextBudget=tokens
+    if (registration && session?.relayKey) await updateProvider(session)
+    return {ok:true}
   }
 
   async function retry() {
@@ -251,19 +306,33 @@ export function createController({credentials,settings,fetch=globalThis.fetch}) 
   timer.unref()
   void queue(resync)
   return {
-    status:()=>toStatus(phase,session,models,updatedAt),
+    status:()=>({...toStatus(phase,session,models,updatedAt),...contextStatus(contextBudget)}),
     signIn:()=>queue(signIn),
     signOut:()=>queue(signOut),
     retry:()=>queue(retry),
-    dispose(){closed=true;clearInterval(timer);abortOnClose.abort();cancelPending();relay?.close()},
+    setContextBudget:tokens=>queue(()=>setContextBudget(tokens)),
+    dispose(){closed=true;clearInterval(timer);abortOnClose.abort();cancelPending();closeRoute()},
   }
 }
 
 export const name='dsh-chatgpt-plan'
 export const inject=['credentials','settings']
 export function apply(ctx) {
-  const controller=readyCredentials(ctx.credentials)?createController({credentials:ctx.credentials,settings:ctx.settings}):null
-  ctx.effect(()=>()=>controller?.dispose())
+  let controller=null
+  ctx.inject(['piAiProviders'],runtimeCtx=>{
+    if (!readyCredentials(runtimeCtx.credentials)) return
+    runtimeCtx.effect(()=>{
+      const active=createController({
+        credentials:runtimeCtx.credentials,settings:runtimeCtx.settings,
+        registerRoute:profile=>runtimeCtx.piAiProviders.register(PROVIDER,profile),
+      })
+      controller=active
+      return ()=>{
+        if (controller===active) controller=null
+        active.dispose()
+      }
+    })
+  })
   ctx.inject(['connection','webServer'],(webCtx)=>{
     webCtx.effect(()=>webCtx.webServer.register({
       kind:'prefix',path:PREFIX,auth:'required',
@@ -274,13 +343,26 @@ export function apply(ctx) {
           if (rejected!==undefined) return send(res,rejected,{error:'authentication-required'})
           const path=req.url
           if (req.method==='GET' && path===PREFIX+'/status') {
-            return send(res,200,controller?.status()??toStatus('unavailable',null,[],null))
+            return send(res,200,controller?.status()??{...toStatus('unavailable',null,[],null),...contextStatus(null)})
           }
           if (req.method!=='POST') return send(res,405,{error:'method-not-allowed'})
           if (!controller) return send(res,503,{error:'credential-store-required'})
           if (path===PREFIX+'/sign-in') return send(res,200,await controller.signIn())
           if (path===PREFIX+'/sign-out') return send(res,200,await controller.signOut())
           if (path===PREFIX+'/retry') return send(res,200,await controller.retry())
+          if (path===PREFIX+'/context-budget') {
+            if (req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json') {
+              return send(res,415,{error:'invalid-context-budget'})
+            }
+            let body
+            try {body=JSON.parse(await readRequestBody(req,1024))}
+            catch (error) {
+              if (error?.status===413) res.setHeader('connection','close')
+              return send(res,error?.status===413?413:400,{error:'invalid-context-budget'})
+            }
+            if (!validContextBudget(body?.tokens)) return send(res,400,{error:'invalid-context-budget'})
+            return send(res,200,await controller.setContextBudget(body.tokens))
+          }
           return send(res,404,{error:'not-found'})
         } catch { return send(res,500,{error:'local-request-failed'}) }
       },
