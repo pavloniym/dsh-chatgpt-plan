@@ -1,8 +1,9 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {isDeepStrictEqual} from 'node:util'
 import {accountFromIdToken,API_ORIGIN,AUTH_ORIGIN,buildAuthorizeUrl,CALLBACK_PATH,createPkcePair,DYNAMIC_CLIENT_ID,exchangeAuthorizationCode,hasPlanUsage,newState,parseModelList,refreshTokens,revokeRefreshToken,verifyIdToken} from './lib/siwc.js'
-import {classifyResponse,isLocalRequest,MAX_CONTEXT_BUDGET,MIN_CONTEXT_BUDGET,PREFIX,PROVIDER,RECORD,RELAY_REF,routeValue,terminalRefresh,toStatus,validContextBudget} from './lib/policy.js'
+import {classifyResponse,contextWindowFor,isLocalRequest,MAX_CONTEXT_BUDGET,MIN_CONTEXT_BUDGET,PREFIX,PROVIDER,RECORD,RELAY_REF,routeValue,terminalRefresh,toStatus,validContextBudget} from './lib/policy.js'
 import {listen,send,callbackPage} from './lib/listener.js'
+import {createPromptCache} from './lib/cache.js'
 import {startRelay} from './lib/relay.js'
 import {readRequestBody} from './lib/http-body.js'
 
@@ -42,6 +43,8 @@ function isLegacyRoute(value) {
 export function createController({credentials,settings,registerRoute,fetch=globalThis.fetch}) {
   let phase='signed-out', updatedAt=null, models=[], session=null, relay=null, pending=null
   let registration=null, profile=null, publishedKey=null, contextBudget=null
+  const cache=createPromptCache()
+  let optimize=true, unavailableUntil=0, refreshAfter=0
   let closed=false, tail=Promise.resolve()
   const abortOnClose=new AbortController()
   const network=(url,options={})=>{
@@ -71,6 +74,8 @@ export function createController({credentials,settings,registerRoute,fetch=globa
   }
 
   function closeRoute() {
+    cache.clear()
+    unavailableUntil=0
     registration?.()
     registration=null
     profile=null
@@ -84,19 +89,26 @@ export function createController({credentials,settings,registerRoute,fetch=globa
     if (!relay) {
       const listener=await startRelay({
         readGrant:refresh=>queue(()=>readSession(refresh)),
-        getBlock:()=>session?.blocked ?? null,
+        getBlock:()=>session?.blocked ?? (cache.paused()?'context-paused':unavailableUntil>Date.now()?'temporary':null),
+        prepare:(body,grant)=>cache.prepare(body,grant,optimize,contextWindowFor(body.model,contextBudget)),
         onResponse:(status,body,grant)=>queue(async ()=>{
-          if (closed || session?.clientId!==grant.clientId || session?.relayKey!==grant.relayKey) return
+          if (closed || session?.clientId!==grant.clientId || session?.relayKey!==grant.relayKey || session.accessToken!==grant.accessToken) return
+          if (status===503 && ['subscription_sharing_usage_unavailable','subscription_sharing_user_unavailable'].includes(body?.error?.code)) {
+            unavailableUntil=Date.now()+30000
+            return
+          }
           const block=classifyResponse(status,body)
           if (!block) return
           await credentials.modifyRecord(RECORD,async current=>{
             const active=payload(current)
-            if (active?.relayKey!==grant.relayKey || !active.accessToken) return undefined
+            if (active?.relayKey!==grant.relayKey || active.accessToken!==grant.accessToken || active.blocked) return undefined
             return record({...active,blocked:block})
           })
           await readSession(false)
-          phase=block
-          updatedAt=Date.now()
+          if (session?.blocked && !pending) {
+            phase=session.blocked
+            updatedAt=Date.now()
+          }
         }),
         fetch:network,
       })
@@ -115,8 +127,15 @@ export function createController({credentials,settings,registerRoute,fetch=globa
   }
 
   async function readSession(renew) {
+    const previous=session
     session=payload(await credentials.readRecord(RECORD))
-    if (!renew || !session?.accessToken || session.blocked || session.expiresAt>Date.now()+5*60000 || Date.now()<(session.earliestRefreshAt||0)) return session
+    if (previous?.relayKey!==session?.relayKey) {
+      cache.clear()
+      unavailableUntil=0
+      refreshAfter=0
+    }
+    if (session?.blocked && !pending) phase=session.blocked
+    if (!renew || refreshAfter>Date.now() || !session?.accessToken || session.blocked || session.expiresAt>Date.now()+5*60000 || Date.now()<(session.earliestRefreshAt||0)) return session
     // DSH holds its exclusive record lock across the refresh and replacement.
     const committed=await credentials.modifyRecord(RECORD,async current=>{
       const before=payload(current)
@@ -124,8 +143,12 @@ export function createController({credentials,settings,registerRoute,fetch=globa
       const result=await refreshTokens(before,undefined,network)
       if (!result.ok) {
         if (terminalRefresh(result)) return record({...registered(before),blocked:'reauthorize'})
+        // Do not hammer the token endpoint from parallel DSH steps on a
+        // transient failure. The old token is usable only up to expiry.
+        refreshAfter=Date.now()+30000
         return undefined
       }
+      refreshAfter=0
       const next=result.tokens
       if (next.tokenType.toLowerCase()!=='bearer' || !next.refreshToken) return record({...registered(before),blocked:'reauthorize'})
       // Consume the replacement even when it reports plan usage was withdrawn.
@@ -134,7 +157,7 @@ export function createController({credentials,settings,registerRoute,fetch=globa
         blocked:next.scopes.length&&!hasPlanUsage(next.scopes)?'plan-disabled':null})
     })
     session=payload(committed) ?? payload(await credentials.readRecord(RECORD))
-    if (session?.blocked) phase=session.blocked
+    if (session?.blocked && !pending) phase=session.blocked
     return session
   }
 
@@ -142,7 +165,7 @@ export function createController({credentials,settings,registerRoute,fetch=globa
     if (pending) return
     updatedAt=Date.now()
     await removeLegacyRoute()
-    await readContextBudget()
+    await readPreferences()
     if (closed) return
     const active=await readSession(true)
     if (closed) return
@@ -228,12 +251,15 @@ export function createController({credentials,settings,registerRoute,fetch=globa
             if (stored?.clientId!==previous?.clientId || stored?.subject!==previous?.subject || stored?.refreshToken!==previous?.refreshToken) throw new Error('Registration changed')
             return record(next)
           })
+          cache.clear()
+          unavailableUntil=0
+          refreshAfter=0
           session=next
           phase=scopeOK?'unavailable':'plan-disabled'
           return true
         } catch {return false}
       })
-      if (!result && phase==='authorizing') phase=lastPhase
+      if (!result && phase==='authorizing') phase=session?.blocked??lastPhase
       const wasCurrent=pending?.listener===listener
       if (wasCurrent) pending=null
       updatedAt=Date.now()
@@ -243,11 +269,12 @@ export function createController({credentials,settings,registerRoute,fetch=globa
         : 'Sign-in did not finish. Return to DSH and try again. / Вход не завершён. Повторите в DSH.')
       if (result && wasCurrent) void queue(resync)
     })
+    if (closed) {listener.close();return {ok:false,error:'disposed'}}
     redirectUri=listener.origin+CALLBACK_PATH
     const timer=setTimeout(()=>void queue(()=>{
       if (pending?.listener!==listener) return
       cancelPending()
-      phase=lastPhase
+      phase=session?.blocked??lastPhase
     }),authTimeout)
     timer.unref()
     pending={listener,timer}
@@ -276,14 +303,35 @@ export function createController({credentials,settings,registerRoute,fetch=globa
     return {ok:true,revoked}
   }
 
-  async function readContextBudget() {
-    const saved=payload(await credentials.readRecord(PREFS_RECORD))?.tokens
-    contextBudget=validContextBudget(saved)?saved:null
+  async function readPreferences() {
+    const saved=payload(await credentials.readRecord(PREFS_RECORD))
+    contextBudget=validContextBudget(saved?.tokens)?saved.tokens:null
+    const enabled=saved?.optimize!==false
+    cache.setGuard(saved?.guard===true)
+    if (optimize!==enabled) cache.changeMode()
+    optimize=enabled
+  }
+
+  async function savePreference(patch) {
+    await credentials.modifyRecord(PREFS_RECORD,async current=>record({...payload(current),version:1,...patch}))
+  }
+
+  async function setGuard(enabled) {
+    await savePreference({guard:enabled})
+    cache.setGuard(enabled)
+    return {ok:true}
+  }
+
+  async function setOptimization(enabled) {
+    await savePreference({optimize:enabled})
+    optimize=enabled
+    cache.changeMode()
+    return {ok:true}
   }
 
   async function setContextBudget(tokens) {
     if (!validContextBudget(tokens)) return {ok:false,error:'invalid-context-budget'}
-    await credentials.modifyRecord(PREFS_RECORD,async ()=>record({version:1,tokens}))
+    await savePreference({tokens})
     if (closed) return
     contextBudget=tokens
     if (registration && session?.relayKey) await updateProvider(session)
@@ -306,10 +354,16 @@ export function createController({credentials,settings,registerRoute,fetch=globa
   timer.unref()
   void queue(resync)
   return {
-    status:()=>({...toStatus(phase,session,models,updatedAt),...contextStatus(contextBudget)}),
+    status:()=>({...toStatus(phase,session,models,updatedAt),...contextStatus(contextBudget),
+      cache:{...cache.status(),optimize,unavailableUntil:unavailableUntil>Date.now()?unavailableUntil:null}}),
     signIn:()=>queue(signIn),
     signOut:()=>queue(signOut),
     retry:()=>queue(retry),
+    reconnect:()=>queue(async ()=>{await resync();return {ok:true}}),
+    setOptimization:enabled=>queue(()=>setOptimization(enabled)),
+    setGuard:enabled=>queue(()=>setGuard(enabled)),
+    resume:()=>{cache.resume();return {ok:true}},
+    resetStats:()=>{cache.reset();return {ok:true}},
     setContextBudget:tokens=>queue(()=>setContextBudget(tokens)),
     dispose(){closed=true;clearInterval(timer);abortOnClose.abort();cancelPending();closeRoute()},
   }
@@ -350,6 +404,13 @@ export function apply(ctx) {
           if (path===PREFIX+'/sign-in') return send(res,200,await controller.signIn())
           if (path===PREFIX+'/sign-out') return send(res,200,await controller.signOut())
           if (path===PREFIX+'/retry') return send(res,200,await controller.retry())
+          if (path===PREFIX+'/reconnect') return send(res,200,await controller.reconnect())
+          if (path===PREFIX+'/cache-optimized') return send(res,200,await controller.setOptimization(true))
+          if (path===PREFIX+'/cache-standard') return send(res,200,await controller.setOptimization(false))
+          if (path===PREFIX+'/guard-enable') return send(res,200,await controller.setGuard(true))
+          if (path===PREFIX+'/guard-disable') return send(res,200,await controller.setGuard(false))
+          if (path===PREFIX+'/guard-resume') return send(res,200,controller.resume())
+          if (path===PREFIX+'/cache-reset') return send(res,200,controller.resetStats())
           if (path===PREFIX+'/context-budget') {
             if (req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json') {
               return send(res,415,{error:'invalid-context-budget'})

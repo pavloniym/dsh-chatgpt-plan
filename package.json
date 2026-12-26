@@ -1,6 +1,6 @@
 {
   "name": "dsh-chatgpt-plan",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "private": true,
   "description": "Local Sign in with ChatGPT provider and usage status for DeepSeek Harness, in Russian and English.",
   "license": "MIT",
@@ -38,6 +38,8 @@
     "cordis.patch.yml",
     "README.md",
     "README.en.md",
+    "CHANGELOG.md",
+    "docs",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"
   ],

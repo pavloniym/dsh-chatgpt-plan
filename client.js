@@ -16,6 +16,39 @@ window.__ModuleLoader__.load({
     const en = {
       title: 'ChatGPT plan',
       subtitle: 'Use your ChatGPT plan for supported models in DeepSeek Harness.',
+      reconnect: 'Reload models',
+      cache: 'Prompt cache',
+      guard: 'Pause after an input exceeds the DSH window',
+      guardHint: 'Uses actual input tokens from the response. The first oversized request and concurrent requests can still complete. New requests in this DSH process stop until you resume, disable this option or restart.',
+      paused: 'Requests paused locally',
+      resume: 'Resume new requests',
+      optimize: 'Reuse matching prefixes across local chats and forks',
+      optimizeHint: 'For GPT-5.6 and GPT-6, group requests by this installation, sign-in and model. Mark shared instructions and earlier tool results for reuse. Turn off to keep separate DSH chat keys and automatic caching. Changing this setting resets local counters.',
+      cacheDetails: 'Cached input / total input as reported by OpenAI. Totals include measured requests since startup or reset, across all chats. These figures do not show your remaining quota.',
+      cacheEmpty: 'No responses observed yet.',
+      cacheStandard: 'Automatic caching',
+      cacheGrouped: 'Shared key',
+      cacheMarked: 'Shared key and explicit breakpoints',
+      cacheInput: 'Input tokens',
+      cacheLatest: 'Last request',
+      cacheSeries: 'Last chat and model',
+      cacheTotal: 'All chats',
+      cacheWrites: 'Written to cache on the last request',
+      cacheFresh: 'Input without a cache read',
+      cacheMissing: 'Streams without usable cache data',
+      cacheRequests: 'Measured requests',
+      cacheReset: 'Reset local counters',
+      cacheLimited: 'OpenAI rejected a cache marker. New requests for that model use automatic caching until restart or a mode change. The plugin did not resend the request.',
+      cacheOversize: 'The reported input exceeded the DSH context window. Check inherited history, attachments and context extensions before continuing.',
+      cacheMismatch: 'OpenAI removed reasoning because the replayed prefix changed.',
+      cacheTemporary: 'OpenAI could not verify plan availability. Requests are paused briefly.',
+      cacheFirst: 'First observation for this chat.',
+      cacheUnknown: 'No chat identifier to compare requests.',
+      cacheSettings: 'Model or generation settings changed.',
+      cacheTools: 'Tool definitions changed.',
+      cacheHistory: 'Earlier messages or tool results changed.',
+      cacheSame: 'The normalized input is identical.',
+      cacheExtended: 'The previous input is intact. New items were appended.',
       account: 'Account',
       usage: 'Usage',
       settings: 'Appearance',
@@ -72,6 +105,39 @@ window.__ModuleLoader__.load({
     const ru = {
       title: 'Подписка ChatGPT',
       subtitle: 'Используй подписку ChatGPT для поддерживаемых моделей в DeepSeek Harness.',
+      reconnect: 'Загрузить модели заново',
+      cache: 'Кэш промпта',
+      guard: 'Приостанавливать запросы после превышения окна DSH',
+      guardHint: 'Проверка идёт по числу входных токенов в ответе. Первый большой запрос и уже отправленные параллельные запросы пройдут. Пауза для всех чатов в этом процессе DSH действует до ручного продолжения, отключения защиты или перезапуска.',
+      paused: 'Отправка приостановлена локально',
+      resume: 'Разрешить новые запросы',
+      optimize: 'Повторно использовать общее начало локальных чатов и веток',
+      optimizeHint: 'Для GPT‑5.6 и GPT‑6 ключ общий в пределах установки, регистрации и модели. Плагин отмечает начальные инструкции и результаты инструментов для кэширования. При отключении остаются отдельные ключи чатов DSH и автоматический кэш. Смена режима сбрасывает локальные счётчики.',
+      cacheDetails: 'Из кэша / всего входных токенов по данным OpenAI. Итог учитывает запросы с известными данными с запуска или сброса. Остаток подписки здесь не учитывается.',
+      cacheEmpty: 'Пока нет ответов для анализа.',
+      cacheStandard: 'Автоматический кэш',
+      cacheGrouped: 'Общий ключ',
+      cacheMarked: 'Общий ключ и явные точки кэша',
+      cacheInput: 'Входные токены',
+      cacheLatest: 'Последний запрос',
+      cacheSeries: 'Последний чат и модель',
+      cacheTotal: 'Все чаты',
+      cacheWrites: 'Записано в кэш в последнем запросе',
+      cacheFresh: 'Вход без чтения из кэша',
+      cacheMissing: 'Потоки без данных о кэше',
+      cacheRequests: 'Запросы с данными',
+      cacheReset: 'Сбросить локальную статистику',
+      cacheLimited: 'OpenAI отклонил метку кэша. До перезапуска или смены режима для этой модели остаётся автоматическое кэширование. Плагин не повторял запрос.',
+      cacheOversize: 'Фактический вход превысил окно DSH. Перед продолжением проверь унаследованную историю, вложения и расширения контекста.',
+      cacheMismatch: 'OpenAI исключил часть рассуждений из-за изменения префикса.',
+      cacheTemporary: 'OpenAI не смог проверить доступность подписки. Отправка временно приостановлена.',
+      cacheFirst: 'Первое наблюдение для этого чата.',
+      cacheUnknown: 'Нет идентификатора чата для сравнения.',
+      cacheSettings: 'Изменилась модель или настройки генерации.',
+      cacheTools: 'Изменились описания или набор инструментов.',
+      cacheHistory: 'Изменилась история сообщений или результатов инструментов.',
+      cacheSame: 'Нормализованный вход совпадает с предыдущим.',
+      cacheExtended: 'Предыдущий вход сохранён. Новые элементы добавлены в конец.',
       account: 'Аккаунт',
       usage: 'Лимиты',
       settings: 'Внешний вид',
@@ -129,6 +195,12 @@ window.__ModuleLoader__.load({
     const css = `
       .dshcp { color: var(--dsw-alias-label-primary, inherit); }
       .dshcp-panel { min-width: 0; max-width: 680px; font-size: 14px; line-height: 1.5; }
+      .dshcp-cache { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; margin: 10px 0; }
+      .dshcp-cache div { border: 1px solid var(--dsw-alias-border-l2, #8885); border-radius: var(--dsw-radius-md, 8px); padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
+      .dshcp-cache dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+      .dshcp-cache strong { font-size: 19px; display: block; }
+      .dshcp-cache small { font-size: 12px; }
+      .dshcp-warning { border-inline-start: 3px solid var(--dsw-alias-state-warning-primary, #ca7b19); padding-inline-start: 8px; }
       .dshcp-panel h2 { margin: 0; font-size: 16px; }
       .dshcp-panel h3 { margin: 20px 0 6px; font-size: 13px; font-weight: 650; }
       .dshcp-panel p { margin: 5px 0; overflow-wrap: anywhere; }
@@ -190,6 +262,7 @@ window.__ModuleLoader__.load({
       return {
         state: body.state,
         context: contextFor(body),
+        cache: typeof body.cache?.optimize === 'boolean' && body.cache.totals ? body.cache : null,
         plan: typeof body.plan === 'string' ? body.plan.toLowerCase() : null,
         models: Number.isSafeInteger(body.models) && body.models >= 0 ? body.models : 0,
         updatedAt: Number.isFinite(body.updatedAt) && body.updatedAt > 0 && body.updatedAt <= 8640000000000000
@@ -218,7 +291,7 @@ window.__ModuleLoader__.load({
       async function request(method, action, payload = {}) {
         const controller = new AbortController();
         requests.add(controller);
-        const timeout = setTimeout(() => controller.abort(), 15000);
+        const timeout = setTimeout(() => controller.abort(), method === 'POST' ? 60000 : 15000);
         const transport = globalThis.__DSH_TRANSPORT__;
         const options = {
           method, signal: controller.signal, credentials: 'same-origin',
@@ -290,7 +363,7 @@ window.__ModuleLoader__.load({
             update({ status: { ...view.status, state: 'authorizing', plan: null, models: 0, updatedAt: null }, stale: false });
           } else if (action === 'sign-out') {
             awaitingSignInUntil = 0;
-            update({ status: { ...view.status, state: 'signed-out', plan: null, models: 0, updatedAt: null }, stale: false, note: result.revoked === true ? 'disconnected' : 'revoke' });
+            update({ status: { ...view.status, state: 'signed-out', plan: null, models: 0, updatedAt: null, cache: null }, stale: false, note: result.revoked === true ? 'disconnected' : 'revoke' });
           }
         } catch {
           if (popup && !popup.closed) popup.close();
@@ -378,6 +451,62 @@ window.__ModuleLoader__.load({
         'aria-label': children + ' (' + t('external') + ')' }, children, ' ↗');
     }
 
+    const prefixLabels = {
+      first: 'cacheFirst', unknown: 'cacheUnknown', settings: 'cacheSettings', tools: 'cacheTools',
+      history: 'cacheHistory', same: 'cacheSame', extended: 'cacheExtended',
+    };
+
+    function cachePanel(cache, runtime, lang, t, enabled, button) {
+      if (!cache) return null;
+      const { totals, last, optimize } = cache;
+      const format = (n) => Number.isSafeInteger(n) && n >= 0 ? n.toLocaleString(lang) : '—';
+      const cell = (label, usage) => {
+        const valid = usage && Number.isSafeInteger(usage.input) && usage.input > 0 &&
+          Number.isSafeInteger(usage.read) && usage.read >= 0 && usage.read <= usage.input;
+        return h('div', null, h('dt', { className: 'dshcp-muted' }, t(label)),
+          h('dd', null, h('strong', null, valid
+            ? (usage.read / usage.input).toLocaleString(lang, { style: 'percent', maximumFractionDigits: 1 }) : '—'),
+          valid && h('small', null, format(usage.read), ' / ', format(usage.input))));
+      };
+      const sample = last?.sample;
+      const timestamp = last?.at > 0 && last.at <= 8640000000000000
+        ? new Date(last.at).toLocaleTimeString(lang) : null;
+      const warning = (key) => h('p', { className: 'dshcp-warning', role: 'status' }, t(key));
+      return h('section', { 'aria-label': t('cache') },
+        h('h3', null, t('cache')),
+        h('label', { className: 'dshcp-preference' },
+          h('input', { type: 'checkbox', checked: optimize, disabled: !enabled,
+            onChange: (event) => runtime.act(event.currentTarget.checked ? 'cache-optimized' : 'cache-standard') }),
+          t('optimize')),
+        h('p', { className: 'dshcp-muted' }, t('optimizeHint')),
+        h('label', { className: 'dshcp-preference' },
+          h('input', { type: 'checkbox', checked: cache.guard === true, disabled: !enabled,
+            onChange: (event) => runtime.act(event.currentTarget.checked ? 'guard-enable' : 'guard-disable') }),
+          t('guard')),
+        h('p', { className: 'dshcp-muted' }, t('guardHint')),
+        cache.paused && h('div', { className: 'dshcp-row' },
+          warning('paused'), button('resume', () => runtime.act('guard-resume'), !enabled)),
+        cache.limited && warning('cacheLimited'),
+        cache.unavailableUntil > Date.now() && warning('cacheTemporary'),
+        !last ? h('p', { className: 'dshcp-muted' }, t('cacheEmpty')) : h(React.Fragment, null,
+          h('p', null, h('strong', null, last.model), timestamp && ' · ' + timestamp, ' · ',
+            t(last.mode === 'standard' ? 'cacheStandard' : last.marked ? 'cacheMarked' : 'cacheGrouped')),
+          h('dl', { className: 'dshcp-cache' },
+            cell('cacheLatest', sample), last.series && cell('cacheSeries', last.series), cell('cacheTotal', totals)),
+          h('p', { className: 'dshcp-muted' }, t('cacheDetails')),
+          h('p', null, t('cacheRequests'), ' · ', format(totals.requests),
+            totals.missing > 0 && ' · ' + t('cacheMissing') + ' · ' + format(totals.missing)),
+          !sample && last.input != null && h('p', null, t('cacheInput'), ' · ', format(last.input)),
+          sample && h('p', null, t('cacheFresh'), ' · ', format(sample.input - sample.read),
+            sample.write != null && ' · ' + t('cacheWrites') + ' · ' + format(sample.write)),
+          h('p', null, t(prefixLabels[last.change] ?? 'cacheUnknown')),
+          last.mismatch && warning('cacheMismatch'),
+          last.overWindow && warning('cacheOversize'),
+          h('div', { className: 'dshcp-row' }, button('cacheReset', () => runtime.act('cache-reset'), !enabled)),
+        ),
+      );
+    }
+
     function Settings({ runtime, locale, t }) {
       const view = useView(runtime, locale);
       const [confirm, setConfirm] = React.useState(false);
@@ -416,6 +545,7 @@ window.__ModuleLoader__.load({
         view.note && h('p', { role: ['failed', 'popup', 'revoke'].includes(view.note) ? 'alert' : 'status' },
           t(view.note), view.authorizeUrl && h(React.Fragment, null, ' ', h(Outbound, { to: view.authorizeUrl, t }, t('authorize'))), view.note === 'revoke' && h(React.Fragment, null, ' ', h(Outbound, { to: CONNECTIONS, t }, t('officialConnections')))),
         h('div', { className: 'dshcp-row' },
+          state === 'unavailable' && button('reconnect', () => runtime.act('reconnect'), !enabled),
           canConnect && button('signin', () => runtime.act('sign-in'), !enabled),
           canDisconnect && !confirm && button('signout', () => setConfirm(true), !enabled),
           button(view.refreshing ? 'refreshing' : 'refresh', () => runtime.refresh(), view.refreshing || !enabled),
@@ -433,6 +563,7 @@ window.__ModuleLoader__.load({
           h(Outbound, { to: USAGE, t }, t('officialUsage')),
           state === 'exhausted' && button('retry', () => runtime.act('retry'), !enabled),
         ),
+        cachePanel(view.status?.cache, runtime, lang, t, enabled, button),
         h('h3', null, t('context')),
         h('p', { className: 'dshcp-muted' }, t('contextDetails')),
         h('p', { className: 'dshcp-muted' }, t('contextUnknown')),
@@ -472,12 +603,13 @@ window.__ModuleLoader__.load({
       if (!view.sidebar || wide === false) return null;
       const state = view.status?.state ?? (view.stale ? 'unavailable' : 'loading');
       const plan = planName(view.status?.plan);
-      const description = t(state) + ' · ' + t('quotaUnavailable') + ' · ' + t('officialUsage');
+      const label = view.status?.cache?.paused && state === 'ready' ? t('paused') : t(state);
+      const description = label + ' · ' + t('quotaUnavailable') + ' · ' + t('officialUsage');
       return h('a', { className: 'dshcp dshcp-footer', href: USAGE, target: '_blank', rel: 'noopener noreferrer',
         title: (view.stale && view.status ? t('stale') + ' ' : '') + description, 'aria-label': t('title') + ': ' + description + ' (' + t('external') + ')' },
-        h('span', { className: 'dshcp-indicator', 'data-state': state, 'aria-hidden': true }),
+        h('span', { className: 'dshcp-indicator', 'data-state': view.status?.cache?.paused ? 'exhausted' : state, 'aria-hidden': true }),
         h('strong', null, plan ? 'ChatGPT ' + plan : 'ChatGPT'),
-        h('span', { className: 'dshcp-muted' }, t(state)),
+        h('span', { className: 'dshcp-muted' }, label),
         h('span', { className: 'dshcp-quota', 'aria-hidden': 'true' },
           h('span', { className: 'dshcp-quota-track' }),
           h('span', { className: 'dshcp-quota-empty' }, '—'),
